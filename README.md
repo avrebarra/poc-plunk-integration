@@ -9,7 +9,9 @@ Proof-of-concept: sending a Handlebars-templated email via [Plunk](https://usepl
 ```
 poc-plunk-integration/
 ├── src/
-│   └── index.ts          # Express server + send logic
+│   ├── index.ts          # Express server + route orchestration
+│   └── lib/
+│       └── plunk.ts      # Plunk sender factory + error mapping
 ├── templates/
 │   └── email.hbs         # Handlebars email template
 ├── .env.example
@@ -63,6 +65,17 @@ npm start
 # or use ts-node-dev for hot-reload during development:
 npm run dev
 ```
+
+---
+
+## Send flow architecture
+
+- `src/index.ts` handles request validation, template rendering, DRY_RUN behavior, and response shaping.
+- `src/lib/plunk.ts` encapsulates Plunk API dispatch via `createPlunkSender(config)`.
+- Plunk non-2xx responses are normalized into a typed `PlunkSendError` with a consistent `detail` message.
+- Route-level response contract remains the same:
+  - success: `{ "success": true, "messageId": "..." }`
+  - failure: `{ "error": "Failed to send email via Plunk.", "detail": "..." }`
 
 ---
 
@@ -120,5 +133,6 @@ curl http://localhost:3000/health
 ## Notes
 
 - `DRY_RUN` is automatically `true` when `PLUNK_API_KEY` is empty.
+- `FROM_EMAIL` and `FROM_NAME` are read from environment variables with safe defaults.
 - The compiled Handlebars template is cached after first load.
 - Never commit your `.env` file or expose `PLUNK_API_KEY` in logs.
