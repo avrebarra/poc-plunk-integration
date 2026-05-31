@@ -3,7 +3,7 @@ import express, { Request, Response } from "express";
 import fs from "fs";
 import path from "path";
 import Handlebars from "handlebars";
-import Plunk from "@plunk/node";
+import { createPlunkSender, PlunkSendError, type PlunkSendPayload } from "./lib/plunk";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -12,8 +12,8 @@ const PORT = parseInt(process.env.PORT ?? "3000", 10);
 const PLUNK_API_KEY = process.env.PLUNK_API_KEY ?? "";
 const DRY_RUN = process.env.DRY_RUN === "true" || PLUNK_API_KEY === "";
 
-const FROM_EMAIL = "no-reply@acme.com";
-const FROM_NAME = "Acme";
+const FROM_EMAIL = process.env.FROM_EMAIL ?? "no-reply@acme.com";
+const FROM_NAME = process.env.FROM_NAME ?? "Acme";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -22,15 +22,6 @@ interface SendRequestBody {
   to: string;
   subject?: string;
   data?: Record<string, unknown>;
-}
-
-interface EmailPayload {
-  to: string;
-  subject: string;
-  body: string;
-  from: string;
-  name: string;
-  type: "html";
 }
 
 // ---------------------------------------------------------------------------
@@ -62,6 +53,8 @@ function isValidEmail(email: unknown): email is string {
 const app = express();
 app.use(express.json());
 
+const plunkSender = createPlunkSender({ apiKey: PLUNK_API_KEY });
+
 app.post("/send", async (req: Request<{}, {}, SendRequestBody>, res: Response) => {
   const { to, subject = "Test Email", data = {} } = req.body;
 
@@ -80,7 +73,7 @@ app.post("/send", async (req: Request<{}, {}, SendRequestBody>, res: Response) =
     return;
   }
 
-  const payload: EmailPayload = {
+  const payload: PlunkSendPayload = {
     to,
     subject,
     body: html,
@@ -98,14 +91,19 @@ app.post("/send", async (req: Request<{}, {}, SendRequestBody>, res: Response) =
     return;
   }
 
-  // Real send via Plunk SDK
+  // Real send via Plunk REST API
   try {
-    const plunk = new Plunk(PLUNK_API_KEY);
-    const result = await plunk.emails.send(payload);
-    res.status(200).json({ success: true, messageId: (result as any)?.id ?? null });
+    const result = await plunkSender.send(payload);
+    res.status(200).json({ success: true, messageId: result.id });
   } catch (err: unknown) {
+    if (err instanceof PlunkSendError) {
+      console.error("[ERROR] Plunk API error:", err.status, err.detail);
+      res.status(502).json({ error: "Failed to send email via Plunk.", detail: err.detail });
+      return;
+    }
+
     const message = err instanceof Error ? err.message : String(err);
-    console.error("[ERROR] Plunk send failed:", message);
+    console.error("[ERROR] Unexpected send error:", message);
     res.status(502).json({ error: "Failed to send email via Plunk.", detail: message });
   }
 });
@@ -119,4 +117,5 @@ app.get("/health", (_req, res) => res.json({ ok: true }));
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
   console.log(`DRY_RUN=${DRY_RUN}  |  PLUNK_API_KEY=${PLUNK_API_KEY ? "***set***" : "(empty)"}`);
+  console.log(`FROM_EMAIL=${FROM_EMAIL}  |  FROM_NAME=${FROM_NAME}`);
 });

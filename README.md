@@ -40,6 +40,8 @@ Edit `.env` and fill in your Plunk secret key (leave `PLUNK_API_KEY` empty to fo
 PLUNK_API_KEY=sk_live_xxxxxxxxxxxxx
 DRY_RUN=false
 PORT=3000
+FROM_EMAIL=no-reply@example.com
+FROM_NAME=Acme
 ```
 
 ### 3. Run in DRY_RUN mode (no real email sent)
@@ -107,11 +109,11 @@ curl http://localhost:3000/health
 
 ## Template variables (`templates/email.hbs`)
 
-| Variable | Description                      |
-|----------|----------------------------------|
-| `name`   | Recipient name (falls back to "there") |
-| `link`   | CTA button URL (button hidden if absent) |
-| `subject`| Injected automatically from request |
+| Variable  | Description                              |
+| --------- | ---------------------------------------- |
+| `name`    | Recipient name (falls back to "there")   |
+| `link`    | CTA button URL (button hidden if absent) |
+| `subject` | Injected automatically from request      |
 
 ---
 
